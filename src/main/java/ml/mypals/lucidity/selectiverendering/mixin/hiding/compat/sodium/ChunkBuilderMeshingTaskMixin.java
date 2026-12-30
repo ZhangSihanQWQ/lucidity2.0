@@ -2,34 +2,28 @@ package ml.mypals.lucidity.selectiverendering.mixin.hiding.compat.sodium;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import ml.mypals.lucidity.selectiverendering.render.hiding.AlphaGetter;
 import ml.mypals.lucidity.selectiverendering.render.hiding.TerrainTranslucency;
-import ml.mypals.lucidity.selectiverendering.util.BlockPosScratch;
 import net.caffeinemc.mods.sodium.client.render.chunk.compile.ChunkBuildContext;
 import net.caffeinemc.mods.sodium.client.render.chunk.compile.ChunkBuildOutput;
-import net.caffeinemc.mods.sodium.client.render.chunk.occlusion.DirectionalVisGraph;
 import net.caffeinemc.mods.sodium.client.render.chunk.compile.tasks.ChunkBuilderMeshingTask;
 import net.caffeinemc.mods.sodium.client.util.task.CancellationToken;
 import net.caffeinemc.mods.sodium.client.world.cloned.ChunkRenderContext;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.SectionPos;
-import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.state.BlockState;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** 使用构建任务的世界切片，将隐藏方块从 Sodium 遮挡图中排除。 */
+/** 将隐藏方块从 Sodium 的区块遮挡图中排除。 */
 @Mixin(value = ChunkBuilderMeshingTask.class, remap = false)
 public class ChunkBuilderMeshingTaskMixin {
-	@Shadow
+	@Shadow @Final
 	private ChunkRenderContext renderContext;
-
-	/** 本次构建任务使用的世界切片。 */
-	@Unique
-	private static final ThreadLocal<BlockGetter> selectiveRendering$slice = new ThreadLocal<>();
 
 	// 完整描述符排除合成桥方法，并要求遮挡图注入成功。
 	@Inject(
@@ -39,7 +33,6 @@ public class ChunkBuilderMeshingTaskMixin {
 		require = 1
 	)
 	private void selectiveRendering$beginExecute(ChunkBuildContext buildContext, CancellationToken cancellationToken, CallbackInfoReturnable<ChunkBuildOutput> cir) {
-		selectiveRendering$slice.set(buildContext.cache.getWorldSlice());
 		TerrainTranslucency.begin(renderContext.getOrigin().asLong());
 	}
 
@@ -53,26 +46,18 @@ public class ChunkBuilderMeshingTaskMixin {
 		TerrainTranslucency.finish(cir.getReturnValue() != null);
 	}
 
+	// Sodium 0.8 和 0.9 使用不同的遮挡图，但都先检查 isSolidRender。第一个可变坐标是世界坐标，第二个是模型偏移。
 	@WrapOperation(
 		method = "execute(Lnet/caffeinemc/mods/sodium/client/render/chunk/compile/ChunkBuildContext;Lnet/caffeinemc/mods/sodium/client/util/task/CancellationToken;)Lnet/caffeinemc/mods/sodium/client/render/chunk/compile/ChunkBuildOutput;",
 		at = @At(
 			value = "INVOKE",
-			target = "Lnet/caffeinemc/mods/sodium/client/render/chunk/occlusion/DirectionalVisGraph;setOpaque(III)V"
+			target = "Lnet/minecraft/world/level/block/state/BlockState;isSolidRender()Z"
 		),
 		remap = false,
 		require = 1
 	)
-	private void selectiveRendering$setOpaque(DirectionalVisGraph graph, int x, int y, int z, Operation<Void> original) {
-		BlockGetter slice = selectiveRendering$slice.get();
-		if (slice != null && AlphaGetter.isHiddenIn(slice, worldPos(x, y, z))) {
-			return;
-		}
-
-		original.call(graph, x, y, z);
-	}
-
-	private BlockPos worldPos(int x, int y, int z) {
-		SectionPos section = renderContext.getOrigin();
-		return BlockPosScratch.at(section.getX() * 16 + x, section.getY() * 16 + y, section.getZ() * 16 + z);
+	private boolean selectiveRendering$isOpaque(BlockState state, Operation<Boolean> original,
+			@Local(ordinal = 0) BlockPos.MutableBlockPos blockPos) {
+		return original.call(state) && !AlphaGetter.isFaded(state, blockPos);
 	}
 }

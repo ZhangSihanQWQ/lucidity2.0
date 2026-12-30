@@ -2,7 +2,7 @@
   "required": true,
   "package": "ml.mypals.lucidity.mixin.compat.litematicaMap",
   "compatibilityLevel": "${java}",
-  "plugin": "ml.mypals.lucidity.mixin.compat.litematicaMap.LitematicaMapMixinPlugin",
+  "plugin": "ml.mypals.lucidity.LucidityMixinPlugin",
   "client": [
     "GuiMapMixin",
     "MinimapFBORendererMixin"

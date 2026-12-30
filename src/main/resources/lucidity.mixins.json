@@ -1,5 +1,6 @@
 {
   "required": true,
+  "plugin": "ml.mypals.lucidity.LucidityMixinPlugin",
   "package": "ml.mypals.lucidity.mixin",
   "compatibilityLevel": "${java}",
   "mixins": [

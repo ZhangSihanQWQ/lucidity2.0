@@ -151,8 +151,8 @@ public class RenderingGameTest implements FabricClientGameTest {
 		LOGGER.info("[scene] {} start", name);
 		try {
 			body.run();
-		} catch (Throwable t) {
-			LOGGER.error("[scene] {} failed", name, t);
+		} catch (RuntimeException | AssertionError e) {
+			throw new AssertionError("GameTest scene failed: " + name, e);
 		} finally {
 			ctx.runOnClient(mc -> {
 				SelectiveRenderingManager.setMode(SelectiveRenderingManager.Mode.OFF);
@@ -202,12 +202,12 @@ public class RenderingGameTest implements FabricClientGameTest {
 			SelectiveRenderingManager.setMode(SelectiveRenderingManager.Mode.REGION_INSIDE);
 		});
 		settle(ctx);
-		logState(ctx, "at 20");
+		checkTransparency(ctx, 20, 204);
 		shot(ctx, "transparency_20");
 
 		ctx.runOnClient(mc -> ModConfigs.TRANSPARENCY.setIntegerValue(80));
 		ctx.waitTicks(2);
-		logState(ctx, "slider to 80, +2 ticks");
+		checkTransparency(ctx, 80, 51);
 		shot(ctx, "transparency_80_after_2_ticks");
 		settle(ctx);
 		shot(ctx, "transparency_80_settled");
@@ -489,21 +489,21 @@ public class RenderingGameTest implements FabricClientGameTest {
 		int shift = InputConstants.KEY_LSHIFT;
 		String binding = ctx.computeOnClient(mc -> LucidityConfigs.Generic.OPEN_CONFIG_GUI.getKeybind().getStringValue());
 		LOGGER.info("[hotkey] binding '{}'", binding);
-		tryHotkey(ctx, "X down, V down, V up, X up", new int[][]{{x, 1}, {v, 1}, {v, 0}, {x, 0}});
-		tryHotkey(ctx, "X down, V down, X up, V up", new int[][]{{x, 1}, {v, 1}, {x, 0}, {v, 0}});
-		tryHotkey(ctx, "V down, X down, X up, V up", new int[][]{{v, 1}, {x, 1}, {x, 0}, {v, 0}});
-		tryHotkey(ctx, "W held, X down, V down, V up, X up, W up", new int[][]{{w, 1}, {x, 1}, {v, 1}, {v, 0}, {x, 0}, {w, 0}});
-		tryHotkey(ctx, "Shift held, X down, V down, V up, X up, Shift up", new int[][]{{shift, 1}, {x, 1}, {v, 1}, {v, 0}, {x, 0}, {shift, 0}});
+		checkHotkey(ctx, true, "X down, V down, V up, X up", new int[][]{{x, 1}, {v, 1}, {v, 0}, {x, 0}});
+		checkHotkey(ctx, true, "X down, V down, X up, V up", new int[][]{{x, 1}, {v, 1}, {x, 0}, {v, 0}});
+		checkHotkey(ctx, false, "V down, X down, X up, V up", new int[][]{{v, 1}, {x, 1}, {x, 0}, {v, 0}});
+		checkHotkey(ctx, false, "W held, X down, V down, V up, X up, W up", new int[][]{{w, 1}, {x, 1}, {v, 1}, {v, 0}, {x, 0}, {w, 0}});
+		checkHotkey(ctx, false, "Shift held, X down, V down, V up, X up, Shift up", new int[][]{{shift, 1}, {x, 1}, {v, 1}, {v, 0}, {x, 0}, {shift, 0}});
 
 		ctx.runOnClient(mc -> ml.mypals.lucidity.selectiverendering.config.entrypoint.ModConfigs.OPEN_CONFIG_GUI.getKeybind().setValueFromString("X,V"));
 		ctx.runOnClient(mc -> fi.dy.masa.malilib.event.InputEventHandler.getKeybindManager().updateUsedKeys());
-		tryHotkey(ctx, "Selective Rendering hotkey also X,V: X down, V down, V up, X up", new int[][]{{x, 1}, {v, 1}, {v, 0}, {x, 0}});
+		checkHotkey(ctx, true, "Selective Rendering hotkey also X,V: X down, V down, V up, X up", new int[][]{{x, 1}, {v, 1}, {v, 0}, {x, 0}});
 		ctx.runOnClient(mc -> ml.mypals.lucidity.selectiverendering.config.entrypoint.ModConfigs.OPEN_CONFIG_GUI.getKeybind().setValueFromString(""));
 		ctx.runOnClient(mc -> fi.dy.masa.malilib.event.InputEventHandler.getKeybindManager().updateUsedKeys());
 
 	}
 
-	private static void tryHotkey(ClientGameTestContext ctx, String label, int[][] events) {
+	private static void checkHotkey(ClientGameTestContext ctx, boolean expected, String label, int[][] events) {
 		boolean opened = ctx.computeOnClient(mc -> {
 			fi.dy.masa.malilib.hotkeys.KeybindMulti.reCheckPressedKeys();
 			var handler = (fi.dy.masa.malilib.event.InputEventHandler) fi.dy.masa.malilib.event.InputEventHandler.getInputManager();
@@ -516,7 +516,7 @@ public class RenderingGameTest implements FabricClientGameTest {
 			ml.mypals.lucidity.selectiverendering.compat.Platform.setScreen(mc, null);
 			return result;
 		});
-		LOGGER.info("[hotkey] {} -> {}", label, opened ? "opened" : "NOT opened");
+		check(opened == expected, label + (expected ? " opens the config screen" : " leaves the screen closed"));
 		ctx.waitTicks(2);
 	}
 
@@ -2640,7 +2640,8 @@ public class RenderingGameTest implements FabricClientGameTest {
 	}
 
 	private static java.nio.file.Path shot(ClientGameTestContext ctx, String name) {
-		java.nio.file.Path path = ctx.takeScreenshot(name);
+		// Capture the actual render target, including when Sodium replaces the framebuffer.
+		java.nio.file.Path path = frameShot(ctx, name);
 		String center = "?";
 		try {
 			java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(path.toFile());
@@ -2653,7 +2654,7 @@ public class RenderingGameTest implements FabricClientGameTest {
 		return path;
 	}
 
-	private static void logState(ClientGameTestContext ctx, String label) {
+	private static void checkTransparency(ClientGameTestContext ctx, int transparency, int alpha) {
 		ctx.runOnClient(mc -> {
 			int sections = -1;
 			try {
@@ -2662,9 +2663,12 @@ public class RenderingGameTest implements FabricClientGameTest {
 				method.setAccessible(true);
 				sections = ((Map<?, ?>) method.invoke(null)).size();
 			} catch (ReflectiveOperationException e) {
-				LOGGER.warn("[state] reflection failed", e);
+				throw new AssertionError("Cannot inspect captured terrain", e);
 			}
-			LOGGER.info("[state] {} mode={} transparency={} alpha={} capturedSections={} guiTransparency={}", label,
+			check(sections > 0, "translucent terrain has captured sections");
+			check(SelectiveRenderingManager.getTransparency() == transparency && SelectiveRenderingManager.config().alpha() == alpha,
+				"transparency " + transparency + "% sets alpha " + alpha);
+			LOGGER.info("[state] mode={} transparency={} alpha={} capturedSections={} guiTransparency={}",
 				SelectiveRenderingManager.getMode(), SelectiveRenderingManager.getTransparency(), SelectiveRenderingManager.config().alpha(),
 				sections, ModConfigs.TRANSPARENCY.getIntegerValue());
 		});
@@ -2709,6 +2713,7 @@ public class RenderingGameTest implements FabricClientGameTest {
 				}
 			}
 			LOGGER.info("[projected] keys={} quads={} translucent={} opaque={}", map.size(), quads, translucent, quads - translucent);
+			check(translucent > 0 && quads > translucent, "projection contains both translucent and opaque quads");
 		});
 	}
 

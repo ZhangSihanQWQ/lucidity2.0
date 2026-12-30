@@ -1,4 +1,4 @@
-package ml.mypals.lucidity.mixin.compat.litematicaMap;
+package ml.mypals.lucidity;
 
 import net.fabricmc.loader.api.FabricLoader;
 import org.objectweb.asm.tree.ClassNode;
@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import java.util.List;
 import java.util.Set;
 
-public class LitematicaMapMixinPlugin implements IMixinConfigPlugin {
+public final class LucidityMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void onLoad(String mixinPackage) {
     }
@@ -21,9 +21,14 @@ public class LitematicaMapMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         FabricLoader loader = FabricLoader.getInstance();
-        if (!loader.isModLoaded("litematica")) return false;
-        if (mixinClassName.endsWith(".GuiMapMixin")) return loader.isModLoaded("xaeroworldmap");
-        return loader.isModLoaded("xaerominimap");
+        if (mixinClassName.contains(".compat.litematicaMap.")) {
+            String map = mixinClassName.endsWith(".GuiMapMixin") ? "xaeroworldmap" : "xaerominimap";
+            return loader.isModLoaded("litematica") && loader.isModLoaded(map);
+        }
+        if (targetClassName.startsWith("net.caffeinemc.mods.sodium.")) return loader.isModLoaded("sodium");
+        if (targetClassName.startsWith("net.raphimc.immediatelyfast.")) return loader.isModLoaded("immediatelyfast");
+        if (targetClassName.startsWith("dev.tr7zw.entityculling.")) return loader.isModLoaded("entityculling");
+        return true;
     }
 
     @Override

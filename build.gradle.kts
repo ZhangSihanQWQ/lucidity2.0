@@ -26,16 +26,10 @@ repositories {
     strictMaven("https://api.modrinth.com/maven", "Modrinth", "maven.modrinth")
     strictMaven("https://maven.terraformersmc.com/releases/", "terraformersmc", "com.terraformersmc")
     strictMaven("https://masa.dy.fi/maven", "masa", "masa.dy.fi")
-    strictMaven("https://jitpack.io", "jitpack", "com.github.sakura-ryoko", "com.github.hotpad100c")
+    strictMaven("https://jitpack.io", "jitpack", "com.github.hotpad100c", "com.github.Shader-Escape.emergency-exit")
     strictMaven( "https://maven.fallenbreath.me/releases","me.fallenbreath" )
     strictMaven("https://pkgs.dev.azure.com/djtheredstoner/DevAuth/_packaging/public/maven/v1", "DevAuth", "me.djtheredstoner")
     strictMaven("https://repo.viaversion.com", "ViaVersion", "com.viaversion")
-    // 26.1 的 EXIT 只有本地构建：emergency-exit 的 port/26.1.2 分支下执行 gradlew :fabric:publishToMavenLocal -Pversion=0.1.5+26.1
-    mavenLocal { content { includeGroup("com.github.Shader-Escape.emergency-exit") } }
-    maven("https://jitpack.io") {
-        name = "jitpack-exit"
-        content { includeGroup("com.github.Shader-Escape.emergency-exit") }
-    }
     flatDir {
         dirs("libs")
     }
@@ -44,23 +38,54 @@ repositories {
 }
 
 val minecraft = stonecutter.current.version
+// One 26.1.x artifact. Exercise the same sources and dependencies on each patch release.
+val gameVersion = if (minecraft == "26.1") {
+    val patch = providers.gradleProperty("mc26_1").getOrElse(property("minecraft").toString())
+    require(patch in property("mod.mc_targets").toString().split(' ')) { "Unsupported 26.1 patch: $patch" }
+    patch
+} else property("minecraft").toString()
+
+val earlyPatch = gameVersion == "26.1" || gameVersion == "26.1.1"
+val sodiumVersion = property(if (earlyPatch) "deps.sodium_early" else "deps.sodium_version")
+val irisVersion = property(if (earlyPatch) "deps.iris_early" else "deps.iris_version")
+val exitModule = "com.github.Shader-Escape.emergency-exit:emergency_exit-fabric:${property("deps.exit_version")}"
 dependencies {
-    minecraft("com.mojang:minecraft:${property("minecraft")}")
+    minecraft("com.mojang:minecraft:$gameVersion")
     implementation("net.fabricmc:fabric-loader:${property("deps.fabric_loader")}")
     implementation("net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
     compileOnly("com.terraformersmc:modmenu:${property("deps.mod_menu_version")}")
     implementation("com.github.hotpad100c:ryansrenderingkit:${property("deps.ryansrenderingkit_version")}")
     compileOnly("net.fabricmc.fabric-api:fabric-renderer-api-v1:${property("deps.fabric_renderer_api")}")
-    implementation("maven.modrinth:sodium:${property("deps.sodium_version")}")
-    if (project.hasProperty("deps.iris_version")) implementation("maven.modrinth:iris:${property("deps.iris_version")}")
+    compileOnly("maven.modrinth:sodium:${property("deps.sodium_version")}")
+    if (project.hasProperty("sodium") || project.hasProperty("iris")) {
+        runtimeOnly("maven.modrinth:sodium:$sodiumVersion")
+    }
+    if (project.hasProperty("iris")) runtimeOnly("maven.modrinth:iris:$irisVersion")
     compileOnly("maven.modrinth:flashback:${property("deps.flashback_version")}")
     compileOnly("maven.modrinth:litematica:${property("deps.litematica_version")}")
     compileOnly("maven.modrinth:xaeros-minimap:${property("deps.xaero_minimap_version")}")
     compileOnly("maven.modrinth:xaeros-world-map:${property("deps.xaero_worldmap_version")}")
     implementation("maven.modrinth:malilib:${property("deps.malilib_version")}")
-    implementation("com.github.Shader-Escape.emergency-exit:emergency_exit-fabric:${property("deps.exit_version")}") { isTransitive = false }
-    include("com.github.Shader-Escape.emergency-exit:emergency_exit-fabric:${property("deps.exit_version")}")
-    if (project.hasProperty("mixinAudit")) runtimeOnly("maven.modrinth:sodium:${property("deps.sodium_version")}")
+    if (minecraft == "26.1") {
+        // EXIT 0.1.5 (CC0) uses the same rendering APIs on all 26.1 patches.
+        // Its published manifest starts at 26.1.2. Keep the compatibility change local to our nested copy.
+        val exitJar = configurations.detachedConfiguration(dependencies.create(exitModule)).apply {
+            isTransitive = false
+        }
+        val compatibleExit = tasks.register<Zip>("prepareExit") {
+            archiveFileName = "emergency_exit-fabric-${project.property("deps.exit_version")}-lucidity.jar"
+            destinationDirectory = layout.buildDirectory.dir("dependencies")
+            from(zipTree(exitJar.singleFile))
+            filesMatching("fabric.mod.json") {
+                filter { it.replace("~26.1.2", "~26.1") }
+            }
+        }
+        implementation(files(compatibleExit))
+        tasks.jar { net.fabricmc.loom.task.NestJarsAction.addToTask(this, files(compatibleExit)) }
+    } else {
+        implementation(exitModule) { isTransitive = false }
+        include(exitModule)
+    }
     if (project.hasProperty("litematicaXaero")) {
         runtimeOnly("maven.modrinth:litematica:${property("deps.litematica_version")}")
         runtimeOnly("maven.modrinth:xaeros-minimap:${property("deps.xaero_minimap_version")}")
@@ -97,7 +122,7 @@ loom {
         }
         if (project.hasProperty("gametestScenes")) vmArgs("-Dlucidity.gametest.scenes=${project.property("gametestScenes")}")
         if (project.hasProperty("gametestShaderPack")) vmArgs("-Dlucidity.gametest.shaderPack=${project.property("gametestShaderPack")}")
-        runDir = if (name == "clientGameTest") "../../run/gametest/${stonecutter.current.version}" else "../../run/${stonecutter.current.version}"
+        runDir = if (name == "clientGameTest") "../../run/gametest/$gameVersion" else "../../run/$gameVersion"
     }
 }
 
@@ -115,7 +140,7 @@ fabricApi {
 }
 
 dependencies {
-    if (project.hasProperty("gametestSodium")) "gametestRuntimeOnly"("maven.modrinth:sodium:${property("deps.sodium_version")}")
+    if (project.hasProperty("gametestSodium")) "gametestRuntimeOnly"("maven.modrinth:sodium:$sodiumVersion")
     if (project.hasProperty("gametestMasaMods")) {
         "gametestRuntimeOnly"("maven.modrinth:tweakeroo:${property("deps.tweakeroo_version")}")
         "gametestRuntimeOnly"("maven.modrinth:minihud:${property("deps.minihud_version")}")
