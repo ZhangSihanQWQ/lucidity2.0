@@ -268,7 +268,7 @@ public class LucidityConfigs implements IConfigHandler
                 8
         ).apply(GENERIC_KEY);
 
-        public static final ImmutableList<IConfigBase> OPTIONS = ImmutableList.of(
+        public static final ImmutableList<IConfigBase> OPTIONS = ImmutableList.<IConfigBase>builder().add(
                 OPEN_CONFIG_GUI,
                 SCULK_DETECT_RANGE,
                 FLUID_TRANSPARENCY,
@@ -310,7 +310,7 @@ public class LucidityConfigs implements IConfigHandler
                 LITEMATICA_MAP_FILL,
                 LITEMATICA_MAP_FILL_ALPHA,
                 LITEMATICA_MAP_LINE_WIDTH
-        );
+        ).addAll(LucidityModInfo.IS_26_1_2 ? List.of(TrajectoryMode.SELF_ONLY) : List.of()).build();
         public static final List<IHotkey> HOTKEY_LIST = ImmutableList.of(
                 OPEN_CONFIG_GUI,
                 UNDO_REDO_UNDO,
@@ -366,6 +366,8 @@ public class LucidityConfigs implements IConfigHandler
             {
                 JsonObject root = element.getAsJsonObject();
                 ConfigUtils.readConfigBase(root, "ExplosionVisualizer", ExplosionVisualizerConfigs.VALUES);
+                // Older configs only have the feature toggle and showed all projectiles when enabled.
+                if (LucidityModInfo.IS_26_1_2) TrajectoryMode.SELF_ONLY.setBooleanValue(false);
                 ConfigUtils.readConfigBase(root, "Generic", LucidityConfigs.Generic.OPTIONS);
                 ConfigUtils.readConfigBase(root, "Colors", VisualizerColors.VALUES);
                 ConfigUtils.readHotkeyToggleOptions(root, "FeatureHotKeys","FeatureToggles", FeatureToggle.VALUES);

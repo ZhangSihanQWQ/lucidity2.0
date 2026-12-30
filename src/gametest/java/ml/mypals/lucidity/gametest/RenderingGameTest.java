@@ -10,6 +10,7 @@ import ml.mypals.lucidity.features.messageToasts.MessageToasts;
 import ml.mypals.lucidity.selectiverendering.render.information.WandHudRenderer;
 import ml.mypals.lucidity.config.FeatureToggle;
 import ml.mypals.lucidity.config.LucidityConfigs;
+import ml.mypals.lucidity.config.TrajectoryMode;
 import ml.mypals.lucidity.gui.AllModsGuiConfigs;
 import ml.mypals.lucidity.gui.LucidityGuiConfigs;
 import ml.mypals.lucidity.gui.LucidityGuiTab;
@@ -52,6 +53,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.ChatVisiblity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.arrow.Arrow;
@@ -83,6 +85,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class RenderingGameTest implements FabricClientGameTest {
@@ -132,7 +135,8 @@ public class RenderingGameTest implements FabricClientGameTest {
 			scene(ctx, "arrow_camera", () -> arrowCamera(ctx, sp));
 			scene(ctx, "trajectory", () -> trajectory(ctx, sp));
 			if (LucidityModInfo.IS_26_1_2) {
-				scene(ctx, "trajectory_throwables", () -> trajectoryThrowables(ctx, sp));
+				scene(ctx, "trajectory_throwables", () -> withoutVignette(ctx, () -> trajectoryThrowables(ctx, sp)));
+				scene(ctx, "trajectory_modes", () -> trajectoryModes(ctx, sp));
 			}
 			scene(ctx, "enhanced_world_border", () -> enhancedWorldBorder(ctx, sp));
 			scene(ctx, "placement_preview", () -> placementPreview(ctx, sp));
@@ -2414,6 +2418,128 @@ public class RenderingGameTest implements FabricClientGameTest {
 		});
 	}
 
+	private static void trajectoryModes(ClientGameTestContext ctx, TestSingleplayerContext sp) {
+		TestServerContext server = sp.getServer();
+		int x = 480;
+		goTo(ctx, sp, x, 0);
+		server.runCommand(fill(x - 6, Y + 1, -2, x + 6, Y + 8, 12, "air"));
+		server.runCommand(fill(x - 6, Y, -2, x + 6, Y, 12, "stone"));
+		server.runCommand(fill(x - 6, Y + 1, 12, x + 6, Y + 6, 12, "stone"));
+		server.runCommand("gamemode creative @p");
+		look(ctx, server, x, Y + 1, 0, 0, 0);
+		TrajectoryMode previous = ctx.computeOnClient(mc -> TrajectoryMode.get());
+		TrajectoryMode scope = ctx.computeOnClient(mc -> TrajectoryMode.enabledScope());
+		String filter = ctx.computeOnClient(mc -> FeatureListState.filter());
+		LucidityGuiTab tab = ctx.computeOnClient(mc -> LucidityGuiConfigs.tab);
+		try {
+			ctx.runOnClient(mc -> TrajectoryMode.set(TrajectoryMode.DISABLED));
+			holdItem(server, "snowball");
+			server.runCommand("summon minecraft:iron_golem " + (x + 4.5) + " " + (Y + 1) + " 1.5 "
+				+ "{NoAI:1b,Tags:[\"lucidity_trajectory_modes\"],equipment:{mainhand:{id:\"minecraft:snowball\",count:1}}}");
+			UUID mob = server.computeOnServer(s -> s.overworld().getEntitiesOfClass(LivingEntity.class,
+				s.getPlayerList().getPlayers().getFirst().getBoundingBox().inflate(8),
+				entity -> entity.entityTags().contains("lucidity_trajectory_modes")).getFirst().getUUID());
+			// The owner must already be tracked when the client processes the projectile spawn packet.
+			ctx.waitFor(mc -> mc.level.getEntity(mob) instanceof LivingEntity living && living.getMainHandItem().is(Items.SNOWBALL)
+				&& mc.player.getMainHandItem().is(Items.SNOWBALL), 60);
+			UUID player = ctx.computeOnClient(mc -> mc.player.getUUID());
+			UUID own = launchModeSnowball(server, player, x - 2.5);
+			UUID other = launchModeSnowball(server, mob, x + 3.5);
+			UUID unowned = launchModeSnowball(server, null, x + 0.5);
+			ctx.waitFor(mc -> mc.level.getEntity(own) instanceof Snowball && mc.level.getEntity(other) instanceof Snowball
+				&& mc.level.getEntity(unowned) instanceof Snowball, 60);
+			ctx.runOnClient(mc -> {
+				check(((Snowball) mc.level.getEntity(own)).getOwner() == mc.player, "client recognizes the player's snowball");
+				check(((Snowball) mc.level.getEntity(other)).getOwner() == mc.level.getEntity(mob), "client recognizes the golem's snowball");
+				check(((Snowball) mc.level.getEntity(unowned)).getOwner() == null, "the third snowball has no owner");
+			});
+			ctx.waitTicks(3);
+			check(ctx.computeOnClient(mc -> trajectoryShapeIds(mc).isEmpty()), "disabled mode shows no held or flying trajectories");
+
+			clickTrajectoryMode(ctx, TrajectoryMode.ALL);
+			checkTrajectoryShapes(ctx, Set.of(player, mob, own, other, unowned), "all held and flying snowballs");
+			shot(ctx, "trajectory_modes_all");
+			clickTrajectoryMode(ctx, TrajectoryMode.SELF);
+			checkTrajectoryShapes(ctx, Set.of(player, own), "only the player's held and flying snowballs");
+			shot(ctx, "trajectory_modes_self");
+			ctx.runOnClient(mc -> {
+				// Closing the GUI must save a scope change even when the boolean toggle stayed enabled.
+				TrajectoryMode.set(TrajectoryMode.ALL);
+				LucidityConfigs.loadFromFile();
+				check(TrajectoryMode.get() == TrajectoryMode.SELF, "the GUI saved self-only scope and it survives a config reload");
+				FeatureToggle.TRAJECTORY.toggleBooleanValue();
+				check(TrajectoryMode.get() == TrajectoryMode.DISABLED, "the existing toggle disables trajectories");
+				FeatureToggle.TRAJECTORY.toggleBooleanValue();
+				check(TrajectoryMode.get() == TrajectoryMode.SELF, "the existing toggle restores the last enabled scope");
+			});
+			clickTrajectoryMode(ctx, TrajectoryMode.DISABLED);
+			check(ctx.computeOnClient(mc -> List.of(own, other, unowned).stream().allMatch(id -> mc.level.getEntity(id) instanceof Snowball)),
+				"all three projectiles are still in flight while switching modes");
+			check(ctx.computeOnClient(mc -> trajectoryShapeIds(mc).isEmpty()), "disabling removes all trajectory lines and hit markers");
+		} finally {
+			ctx.runOnClient(mc -> {
+				Platform.setScreen(mc, null);
+				FeatureListState.setFilter(filter);
+				LucidityGuiConfigs.tab = tab;
+				TrajectoryMode.set(scope);
+				TrajectoryMode.set(previous);
+				LucidityConfigs.saveToFile();
+			});
+			server.runCommand("kill @e[tag=lucidity_trajectory_modes]");
+			holdItem(server, "air");
+			server.runCommand("gamemode spectator @p");
+		}
+	}
+
+	private static UUID launchModeSnowball(TestServerContext server, UUID owner, double x) {
+		return server.computeOnServer(s -> {
+			var level = s.overworld();
+			var ball = new Snowball(level, x, Y + 3.5, 3.5, new ItemStack(Items.SNOWBALL));
+			if (owner != null) ball.setOwner(level.getEntity(owner));
+			// Keep the same projectiles in view through the GUI clicks, with a predictable wall impact.
+			ball.setNoGravity(true);
+			ball.setDeltaMovement(0, 0, 0.15);
+			ball.addTag("lucidity_trajectory_modes");
+			level.addFreshEntity(ball);
+			return ball.getUUID();
+		});
+	}
+
+	private static void clickTrajectoryMode(ClientGameTestContext ctx, TrajectoryMode expected) {
+		ctx.runOnClient(mc -> {
+			FeatureListState.setFilter("trajectory");
+			LucidityGuiConfigs.tab = LucidityGuiTab.FEATURES;
+			Platform.setScreen(mc, new LucidityGuiConfigs());
+		});
+		ctx.waitTicks(2);
+		clickGui(ctx, screen -> screen.featureList().toggleButtonCenter(FeatureToggle.TRAJECTORY));
+		check(ctx.computeOnClient(mc -> TrajectoryMode.get() == expected), "left-click switches the trajectory button to " + expected);
+		if (expected == TrajectoryMode.DISABLED) {
+			ctx.getInput().pressMouse(1);
+			ctx.waitTicks(2);
+			check(ctx.computeOnClient(mc -> TrajectoryMode.get() == TrajectoryMode.SELF), "right-click cycles backwards to self only");
+			ctx.getInput().pressMouse(0);
+			ctx.waitTicks(2);
+			check(ctx.computeOnClient(mc -> TrajectoryMode.get() == TrajectoryMode.DISABLED), "left-click returns to disabled");
+		}
+		ctx.getInput().setCursorPos(1, 1);
+		ctx.waitTicks(2);
+		shot(ctx, "trajectory_modes_button_" + expected.name().toLowerCase(java.util.Locale.ROOT));
+		ctx.runOnClient(mc -> Platform.setScreen(mc, null));
+		ctx.waitTicks(4);
+	}
+
+	private static void checkTrajectoryShapes(ClientGameTestContext ctx, Set<UUID> visible, String description) {
+		Set<String> expected = new HashSet<>();
+		for (UUID id : visible) {
+			expected.add("trajectory_line_" + id);
+			expected.add("trajectory_hit_" + id);
+		}
+		Set<String> actual = ctx.computeOnClient(mc -> new HashSet<>(trajectoryShapeIds(mc)));
+		check(actual.equals(expected), description + " have lines and markers"
+			+ (actual.equals(expected) ? "" : ", expected " + expected + ", got " + actual));
+	}
+
 	private record ThrowablePreview(Vec3 start, Vec3 contact, Vec3 marker) {}
 
 	private static void trajectoryThrowables(ClientGameTestContext ctx, TestSingleplayerContext sp) {
@@ -2521,14 +2647,20 @@ public class RenderingGameTest implements FabricClientGameTest {
 		if (name.equals("pearl_main")) {
 			try {
 				var image = javax.imageio.ImageIO.read(frame.toFile());
-				int pixels = 0;
+				int pixels = 0, blendedEdges = 0;
 				for (int y = image.getHeight() / 2; y < image.getHeight() * 3 / 4; y++) {
 					for (int x = image.getWidth() * 3 / 5; x < image.getWidth() * 4 / 5; x++) {
 						var color = new java.awt.Color(image.getRGB(x, y));
-						if (color.getBlue() > color.getRed() + 30 && color.getRed() > color.getGreen() + 30) pixels++;
+						int blue = color.getBlue() - color.getGreen();
+						int red = color.getRed() - color.getGreen();
+						if (blue - red > 30 && red > 30) pixels++;
+						// The stone is neutral grey. Solid purple has B-G = 135. Only partially
+						// covered pixels have intermediate values and the same purple hue.
+						if (blue > 20 && blue < 110 && Math.abs(blue - 2.18 * red) < 8) blendedEdges++;
 					}
 				}
 				check(pixels > 20, "the purple trajectory is visible from first person");
+				check(blendedEdges > 30, "the diagonal has antialiased edges (" + blendedEdges + " blended pixels)");
 			} catch (java.io.IOException e) {
 				throw new AssertionError("Cannot read the trajectory screenshot", e);
 			}

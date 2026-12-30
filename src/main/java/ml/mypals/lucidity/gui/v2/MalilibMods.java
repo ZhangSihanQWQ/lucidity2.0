@@ -15,6 +15,8 @@ import fi.dy.masa.malilib.registry.Registry;
 import fi.dy.masa.malilib.util.data.ModInfo;
 import ml.mypals.lucidity.Lucidity;
 import ml.mypals.lucidity.LucidityModInfo;
+import ml.mypals.lucidity.config.FeatureToggle;
+import ml.mypals.lucidity.config.TrajectoryMode;
 import ml.mypals.lucidity.gui.LucidityGuiConfigs;
 import ml.mypals.lucidity.gui.LucidityGuiTab;
 
@@ -221,6 +223,9 @@ public final class MalilibMods {
         }
         if (config instanceof IConfigBoolean value) {
             builder.append('|').append(value.getBooleanValue());
+        }
+        if (config == FeatureToggle.TRAJECTORY) {
+            builder.append('|').append(TrajectoryMode.enabledScope());
         }
         if (config instanceof IStringRepresentable value) {
             builder.append('|').append(value.getStringValue());

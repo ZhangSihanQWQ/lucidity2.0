@@ -2,6 +2,7 @@ package ml.mypals.lucidity.features.visualizers.trajectory;
 
 import fi.dy.masa.malilib.config.options.ConfigColor;
 import ml.mypals.lucidity.LucidityModInfo;
+import ml.mypals.lucidity.config.TrajectoryMode;
 import ml.mypals.ryansrenderingkit.builders.shapeBuilders.ShapeGenerator;
 import ml.mypals.ryansrenderingkit.shape.RenderHint;
 import ml.mypals.ryansrenderingkit.shape.box.BoxShape;
@@ -52,7 +53,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import static ml.mypals.lucidity.LucidityModInfo.MOD_ID;
-import static ml.mypals.lucidity.config.FeatureToggle.TRAJECTORY;
 import static ml.mypals.lucidity.config.VisualizerColors.FAR_TRAJECTORY_COLOR;
 import static ml.mypals.lucidity.config.VisualizerColors.LINER_TRAJECTORY_COLOR;
 import static ml.mypals.lucidity.config.VisualizerColors.MOB_TRAJECTORY_COLOR;
@@ -111,8 +111,13 @@ public class TrajectoryManager {
         ClientLevel level = minecraft.level;
         LocalPlayer player = minecraft.player;
         Set<UUID> shown = new HashSet<>();
-        if (TRAJECTORY.getBooleanValue() && level != null && player != null) {
+        TrajectoryMode mode = TrajectoryMode.get();
+        if (mode != TrajectoryMode.DISABLED && level != null && player != null) {
             for (Entity entity : level.entitiesForRendering()) {
+                if (mode == TrajectoryMode.SELF && entity != player
+                        && !(entity instanceof Projectile projectile && projectile.getOwner() == player)) {
+                    continue;
+                }
                 Path path = null;
                 ConfigColor color = null;
                 HeldThrowable preview = null;
@@ -307,11 +312,7 @@ public class TrajectoryManager {
         float width = wireframe ? THROWABLE_LINE_WIDTH : LINE_WIDTH;
         Visual visual = VISUALS.get(entity.getUUID());
         if (visual == null) {
-            StripLineShape line = ShapeGenerator.generateStripLine()
-                    .vertexes(path.points())
-                    .lineWidth(width)
-                    .color(color)
-                    .build(RenderHint.DYNAMIC);
+            StripLineShape line = createLine(path.points(), width, color);
             ShapeRegistry.add(shapeId("trajectory_line_", entity), line);
             visual = new Visual(line);
             VISUALS.put(entity.getUUID(), visual);
@@ -339,6 +340,13 @@ public class TrajectoryManager {
         visual.marker.setBaseColor(color);
         visual.marker.forceSetCorners(marker.getMinPosition(), marker.getMaxPosition());
         visual.marker.syncLastToTarget();
+    }
+
+    private static StripLineShape createLine(List<Vec3> points, float width, Color color) {
+        //? if <26.2 {
+        if (LucidityModInfo.IS_26_1_2) return new SmoothTrajectoryLine(points, width, color);
+        //?}
+        return ShapeGenerator.generateStripLine().vertexes(points).lineWidth(width).color(color).build(RenderHint.DYNAMIC);
     }
 
     private static Identifier shapeId(String prefix, Entity entity) {

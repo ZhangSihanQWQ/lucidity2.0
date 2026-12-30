@@ -1121,6 +1121,21 @@ public class LucidityLanguageGenerator {
                 "自身轨迹颜色"
         );
         languageProviderManager.addTranslation(
+                "lucidity.config.colors.name.pearl_trajectory_color",
+                "Ender Pearl Trajectory Color",
+                "末影珍珠轨迹颜色"
+        );
+        languageProviderManager.addTranslation(
+                "lucidity.config.colors.name.snowball_trajectory_color",
+                "Snowball Trajectory Color",
+                "雪球轨迹颜色"
+        );
+        languageProviderManager.addTranslation(
+                "lucidity.config.colors.name.egg_trajectory_color",
+                "Egg Trajectory Color",
+                "鸡蛋轨迹颜色"
+        );
+        languageProviderManager.addTranslation(
                 "lucidity.config.colors.name.player_trajectory_color",
                 "Player Trajectory Color",
                 "玩家轨迹颜色"
@@ -1159,6 +1174,21 @@ public class LucidityLanguageGenerator {
                 "lucidity.config.colors.comment.self_trajectory_color",
                 "Trajectory color for your own held projectile weapon",
                 "自己手持投射武器的轨迹颜色"
+        );
+        languageProviderManager.addTranslation(
+                "lucidity.config.colors.comment.pearl_trajectory_color",
+                "Path and predicted teleport box color while holding an ender pearl",
+                "手持末影珍珠时的轨迹线和预计传送位置线框颜色"
+        );
+        languageProviderManager.addTranslation(
+                "lucidity.config.colors.comment.snowball_trajectory_color",
+                "Path and pre-impact hitbox color while holding a snowball",
+                "手持雪球时的轨迹线和命中前一刻的碰撞箱颜色"
+        );
+        languageProviderManager.addTranslation(
+                "lucidity.config.colors.comment.egg_trajectory_color",
+                "Path and pre-impact hitbox color while holding an egg",
+                "手持鸡蛋时的轨迹线和命中前一刻的碰撞箱颜色"
         );
         languageProviderManager.addTranslation(
                 "lucidity.config.colors.comment.player_trajectory_color",
@@ -1351,6 +1381,14 @@ public class LucidityLanguageGenerator {
                 "lucidity.config.features.name.trajectory",
                 "Projectile Trajectory",
                 "投掷物轨迹"
+        );
+        languageProviderManager.addTranslation("lucidity.trajectory.mode.disabled", "Disabled", "禁用");
+        languageProviderManager.addTranslation("lucidity.trajectory.mode.all", "All projectiles", "所有投掷物");
+        languageProviderManager.addTranslation("lucidity.trajectory.mode.self", "Only mine", "仅自己");
+        languageProviderManager.addTranslation(
+                "lucidity.trajectory.mode.hint",
+                "Left-click to cycle forward or right-click to go back.\nOnly mine shows your held item preview and the projectiles you launch.",
+                "左键切换模式，右键反向切换。\n选中“仅自己”时，只显示自己的手持预览和自己发射的投掷物。"
         );
         languageProviderManager.addTranslation(
                 "lucidity.config.features.comment.sound_visualize",

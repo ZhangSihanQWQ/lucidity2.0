@@ -335,6 +335,15 @@ public class FeatureConfigList extends WidgetListConfigOptions {
                 && row.kind() == FeatureListEntry.Kind.SECTION && row.section() == category);
     }
 
+    public int[] toggleButtonCenter(FeatureToggle toggle) {
+        for (WidgetConfigOption widget : this.listWidgets) {
+            if (widget instanceof WidgetFeatureRow row && row.toggle() == toggle) {
+                return row.toggleButtonCenter();
+            }
+        }
+        return null;
+    }
+
     public int[] settingsButtonCenter(FeatureToggle toggle) {
         for (WidgetConfigOption widget : this.listWidgets) {
             if (widget instanceof WidgetFeatureRow row && row.toggle() == toggle) {
