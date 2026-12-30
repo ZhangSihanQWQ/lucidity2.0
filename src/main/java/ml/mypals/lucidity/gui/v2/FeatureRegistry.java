@@ -26,10 +26,10 @@ public final class FeatureRegistry {
             entry(ENTITIES, ITEM_MERG_RANGE_VISUALIZE, VisualizerColors.ITEM_MERG_RANGE_COLOR),
             entry(ENTITIES, MOB_SPAWN_VISUALIZE),
             entry(ENTITIES, BOAT_VIEW_RESTRICTION),
-            entry(ENTITIES, TRAJECTORY,
+            new FeatureEntry(TRAJECTORY, ENTITIES, concat(VisualizerColors.HELD_THROWABLE_COLORS, List.of(
                     VisualizerColors.SELF_TRAJECTORY_COLOR, VisualizerColors.PLAYER_TRAJECTORY_COLOR,
                     VisualizerColors.MOB_TRAJECTORY_COLOR, VisualizerColors.NEAR_TRAJECTORY_COLOR,
-                    VisualizerColors.LINER_TRAJECTORY_COLOR, VisualizerColors.FAR_TRAJECTORY_COLOR),
+                    VisualizerColors.LINER_TRAJECTORY_COLOR, VisualizerColors.FAR_TRAJECTORY_COLOR))),
             entry(ENTITIES, ARROW_CAMERA),
             entry(ENTITIES, RAID_VISUALIZE, Generic.RAID_VISUALIZE_RANGES, Generic.RAID_VISUALIZE_RAIDERS, Generic.RAID_VISUALIZE_VILLAGE_SECTIONS,
                     VisualizerColors.RAID_RANGE_COLOR, VisualizerColors.RAID_CENTER_TRAIL_COLOR, VisualizerColors.RAID_REMOVAL_RANGE_COLOR, VisualizerColors.RAID_RAIDER_COLOR,

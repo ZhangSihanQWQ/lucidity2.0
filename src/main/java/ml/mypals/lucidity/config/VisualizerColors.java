@@ -66,6 +66,15 @@ public class VisualizerColors{
             register("mob_trajectory_color",Color.ORANGE);
     public static final ConfigColor SELF_TRAJECTORY_COLOR =
             register("self_trajectory_color",Color.GREEN);
+    public static final ConfigColor PEARL_TRAJECTORY_COLOR = color("pearl_trajectory_color", new Color(0xB678FF));
+    public static final ConfigColor SNOWBALL_TRAJECTORY_COLOR = color("snowball_trajectory_color", new Color(0xD9DEE5));
+    public static final ConfigColor EGG_TRAJECTORY_COLOR = color("egg_trajectory_color", new Color(0xFFDC91));
+    // All 26.1 patches share one jar. Only expose and persist these settings on 26.1.2.
+    public static final List<ConfigColor> HELD_THROWABLE_COLORS = LucidityModInfo.IS_26_1_2
+            ? List.of(PEARL_TRAJECTORY_COLOR, SNOWBALL_TRAJECTORY_COLOR, EGG_TRAJECTORY_COLOR) : List.of();
+    static {
+        VALUES.addAll(HELD_THROWABLE_COLORS);
+    }
     public static final ConfigColor PLAYER_TRAJECTORY_COLOR =
             register("player_trajectory_color",Color.MAGENTA);
     public static final ConfigColor LINER_TRAJECTORY_COLOR =
@@ -112,7 +121,10 @@ public class VisualizerColors{
             register("litematica_map_selection_color",new Color(255, 255, 255, 255));
 
     public static ConfigColor register(String name, Color defaultValue) {
-        return register(new ConfigColor(name, toHexRGBA(defaultValue)).apply(COLORS_KEY));
+        return register(color(name, defaultValue));
+    }
+    private static ConfigColor color(String name, Color defaultValue) {
+        return new ConfigColor(name, toHexRGBA(defaultValue)).apply(COLORS_KEY);
     }
     public static ConfigColor register(ConfigColor color) {
         VALUES.add(color);

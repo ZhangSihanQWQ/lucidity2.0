@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import fi.dy.masa.malilib.config.options.ConfigFloat;
 import fi.dy.masa.malilib.gui.Message;
 import fi.dy.masa.malilib.util.InfoUtils;
+import ml.mypals.lucidity.LucidityModInfo;
 import ml.mypals.lucidity.features.messageToasts.MessageToastPosition;
 import ml.mypals.lucidity.features.messageToasts.MessageToasts;
 import ml.mypals.lucidity.selectiverendering.render.information.WandHudRenderer;
@@ -36,6 +37,7 @@ import ml.mypals.lucidity.selectiverendering.config.entrypoint.ModConfigs;
 import ml.mypals.ryansrenderingkit.builders.shapeBuilders.ShapeGenerator;
 import ml.mypals.ryansrenderingkit.shape.RenderHint;
 import ml.mypals.ryansrenderingkit.shape.Shape;
+import ml.mypals.ryansrenderingkit.shape.box.BoxWireframeShape;
 import ml.mypals.ryansrenderingkit.shape.line.StripLineShape;
 import ml.mypals.ryansrenderingkit.shapeManagers.ShapeManagers;
 import ml.mypals.ryansrenderingkit.shapeManagers.ShapeRegistry;
@@ -58,8 +60,11 @@ import net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball;
 import net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull;
 import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.WindCharge;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownExperienceBottle;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownSplashPotion;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.chunk.EmptyLevelChunk;
 import net.minecraft.world.level.block.Blocks;
@@ -68,6 +73,7 @@ import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,6 +83,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class RenderingGameTest implements FabricClientGameTest {
 	private static final Logger LOGGER = LoggerFactory.getLogger("lucidity-gametest");
@@ -124,6 +131,9 @@ public class RenderingGameTest implements FabricClientGameTest {
 			scene(ctx, "barrier_marker_particles", () -> barrierMarkerParticles(ctx, sp));
 			scene(ctx, "arrow_camera", () -> arrowCamera(ctx, sp));
 			scene(ctx, "trajectory", () -> trajectory(ctx, sp));
+			if (LucidityModInfo.IS_26_1_2) {
+				scene(ctx, "trajectory_throwables", () -> trajectoryThrowables(ctx, sp));
+			}
 			scene(ctx, "enhanced_world_border", () -> enhancedWorldBorder(ctx, sp));
 			scene(ctx, "placement_preview", () -> placementPreview(ctx, sp));
 			scene(ctx, "fluid_flow_preview", () -> fluidFlowPreview(ctx, sp));
@@ -2402,6 +2412,128 @@ public class RenderingGameTest implements FabricClientGameTest {
 				label, ArrowCameraManager.isActive(), mc.getCameraEntity() == mc.player, mc.getCameraEntity().position(),
 				mc.options.getCameraType(), hudHidden, mc.options.fov().get());
 		});
+	}
+
+	private record ThrowablePreview(Vec3 start, Vec3 contact, Vec3 marker) {}
+
+	private static void trajectoryThrowables(ClientGameTestContext ctx, TestSingleplayerContext sp) {
+		TestServerContext server = sp.getServer();
+		int x = 320;
+		goTo(ctx, sp, x, 0);
+		server.runCommand(fill(x - 4, Y + 1, -3, x + 4, Y + 8, 16, "air"));
+		server.runCommand(fill(x - 4, Y, -3, x + 4, Y, 16, "stone"));
+		server.runCommand(fill(x - 4, Y + 1, 10, x + 4, Y + 4, 10, "stone"));
+		server.runCommand("gamemode creative @p");
+		look(ctx, server, x, Y + 1, 0, 0, 0);
+		settle(ctx);
+		ctx.runOnClient(mc -> setToggle(FeatureToggle.TRAJECTORY, true));
+		try {
+			server.runCommand("item replace entity @p weapon.offhand with minecraft:egg");
+			holdItem(server, "ender_pearl");
+			ThrowablePreview pearl = checkThrowable(ctx, "pearl_main", 0xB678FF);
+			check(Math.abs(pearl.contact().z - 10) < 1.0E-5, "the pearl hits the front face of the wall");
+			holdItem(server, "snowball");
+			ThrowablePreview snowball = checkThrowable(ctx, "snowball_main", 0xD9DEE5);
+			holdItem(server, "air");
+			ThrowablePreview egg = checkThrowable(ctx, "egg_offhand", 0xFFDC91);
+			check((snowball.start().x - x - 0.5) * (egg.start().x - x - 0.5) < 0, "the line starts on the selected hand's side");
+			check(egg.marker().distanceTo(pearl.marker()) < 1.0E-5 && snowball.marker().distanceTo(pearl.marker()) < 1.0E-5,
+				"changing hands and items does not shift the predicted position");
+
+			server.runCommand("summon minecraft:iron_golem " + (x + 0.5) + " " + (Y + 1) + " 6.5 {NoAI:1b,Tags:[\"lucidity_trajectory_target\"]}");
+			ThrowablePreview blocked = checkThrowable(ctx, "egg_entity", 0xFFDC91);
+			check(blocked.contact().z > 5 && blocked.contact().z < 6.5, "the golem intercepts the egg before the wall");
+			server.runCommand("tp @e[tag=lucidity_trajectory_target] " + (x + 12) + " " + (Y + 1) + " 6.5");
+			server.runCommand("kill @e[tag=lucidity_trajectory_target]");
+			server.runCommand("item replace entity @p weapon.offhand with minecraft:air");
+			ctx.waitTicks(4);
+			check(ctx.computeOnClient(mc -> trajectoryShapeIds(mc).stream().noneMatch(id -> id.endsWith(mc.player.getStringUUID()))),
+				"empty hands remove both trajectory shapes");
+
+			look(ctx, server, x, Y + 1, 0, 0, 20);
+			for (String variant : List.of("blue_egg", "brown_egg")) {
+				holdItem(server, variant);
+				ThrowablePreview ground = checkThrowable(ctx, variant, 0xFFDC91);
+				check(Math.abs(ground.contact().y - (Y + 1)) < 1.0E-5 && ground.marker().y > Y + 1,
+					variant + " marks the position above the floor before impact");
+			}
+			look(ctx, server, x, Y + 1, 0, 0, 0);
+			holdItem(server, "ender_pearl");
+			ThrowablePreview prediction = checkThrowable(ctx, "pearl_restored", 0xB678FF);
+			// Set velocity directly to avoid the random spread in shootFromRotation. Read the owner's
+			// position immediately after vanilla teleports them, before the next tick applies gravity.
+			AtomicReference<Vec3> destination = new AtomicReference<>();
+			server.runOnServer(s -> {
+				var thrower = s.getPlayerList().getPlayers().getFirst();
+				var pearlEntity = new ThrownEnderpearl(thrower.level(), thrower, new ItemStack(Items.ENDER_PEARL)) {
+					@Override
+					protected void onHit(HitResult result) {
+						super.onHit(result);
+						destination.set(thrower.position());
+					}
+				};
+				pearlEntity.setDeltaMovement(new Vec3(0, 0, 1.5));
+				thrower.level().addFreshEntity(pearlEntity);
+			});
+			ctx.waitFor(mc -> destination.get() != null, 60);
+			LOGGER.info("[trajectory] pearl marker={} server destination={} contact={}", prediction.marker(), destination.get(), prediction.contact());
+			check(prediction.marker().distanceTo(destination.get()) < 1.0E-4, "the pearl marker matches the server teleport destination");
+			check(prediction.contact().distanceTo(destination.get()) > 0.5, "the teleport destination is distinct from contact");
+			ctx.runOnClient(mc -> setToggle(FeatureToggle.TRAJECTORY, false));
+			ctx.waitTicks(4);
+			check(ctx.computeOnClient(mc -> trajectoryShapeIds(mc).isEmpty()), "disabling trajectories removes the line and wireframe");
+		} finally {
+			ctx.runOnClient(mc -> setToggle(FeatureToggle.TRAJECTORY, false));
+			holdItem(server, "air");
+			server.runCommand("item replace entity @p weapon.offhand with minecraft:air");
+			server.runCommand("gamemode spectator @p");
+		}
+	}
+
+	private static ThrowablePreview checkThrowable(ClientGameTestContext ctx, String name, int rgb) {
+		ctx.waitTicks(5);
+		ThrowablePreview preview = ctx.computeOnClient(mc -> {
+			String id = mc.player.getStringUUID();
+			StripLineShape line = null;
+			BoxWireframeShape box = null;
+			for (var manager : ShapeManagers.managers) {
+				for (var map : List.of(manager.batchShapeGroup.normalShapeMap, manager.batchShapeGroup.seeThroughShapeMap)) {
+					for (var entry : map.entrySet()) {
+						String path = entry.getKey().getPath();
+						if (path.equals("trajectory_line_" + id) && entry.getValue() instanceof StripLineShape strip) line = strip;
+						if (path.equals("trajectory_hit_" + id) && entry.getValue() instanceof BoxWireframeShape marker) box = marker;
+					}
+				}
+			}
+			check(line != null && line.enabled() && box != null && box.enabled(), name + " has a line and wireframe");
+			check((line.getBaseColor().getRGB() & 0xFFFFFF) == rgb && (box.getBaseColor().getRGB() & 0xFFFFFF) == rgb,
+				name + " uses the expected RGB for both shapes");
+			check(line.getLineWidth(false) == 1.5F && box.edgeWidth == 1.5F, name + " uses 1.5-pixel strokes");
+			check(box.getMax().subtract(box.getMin()).distanceTo(new Vec3(0.25, 0.25, 0.25)) < 1.0E-5, name + " uses the projectile's 0.25-block bounds");
+			List<Vec3> points = line.getVertexes();
+			Vec3 marker = box.getMin().add(0.125, 0, 0.125);
+			check(points.size() >= 3 && marker.distanceTo(points.get(points.size() - 2)) < 1.0E-5, name + " marks one tick before contact");
+			return new ThrowablePreview(points.getFirst(), points.getLast(), marker);
+		});
+		var frame = shot(ctx, "trajectory_throwables_" + name);
+		// A registered line can still be clipped away in first person. Check for purple
+		// pixels between the hand and the box, outside the crosshair and HUD.
+		if (name.equals("pearl_main")) {
+			try {
+				var image = javax.imageio.ImageIO.read(frame.toFile());
+				int pixels = 0;
+				for (int y = image.getHeight() / 2; y < image.getHeight() * 3 / 4; y++) {
+					for (int x = image.getWidth() * 3 / 5; x < image.getWidth() * 4 / 5; x++) {
+						var color = new java.awt.Color(image.getRGB(x, y));
+						if (color.getBlue() > color.getRed() + 30 && color.getRed() > color.getGreen() + 30) pixels++;
+					}
+				}
+				check(pixels > 20, "the purple trajectory is visible from first person");
+			} catch (java.io.IOException e) {
+				throw new AssertionError("Cannot read the trajectory screenshot", e);
+			}
+		}
+		return preview;
 	}
 
 	private static void trajectory(ClientGameTestContext ctx, TestSingleplayerContext sp) {

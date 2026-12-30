@@ -15,6 +15,12 @@ Sodium 为可选模组。26.1 和 26.1.1 使用 Sodium 0.8.9，26.1.2 和 26.2 �
 
 [Emergency Exit](https://github.com/Shader-Escape/emergency-exit) 已内嵌。26.1 系列构建使用其 CC0 版本 `0.1.5-26.1.2`，只将内嵌副本的 Minecraft 依赖范围调整为 `~26.1`，保留原始类文件。
 
+## 26.1.2 手持投掷物预览
+
+按 **X + V → 实体与生物 → 投掷物轨迹** 开启。主手或副手持有末影珍珠、雪球、鸡蛋时，轨迹默认依次为紫色、淡灰色、浅黄色，可在该项设置里分别调色。蓝色和棕色鸡蛋沿用鸡蛋配色。
+
+细线延伸到预测接触点，同色线框标出命中前 1 个游戏刻的投掷物碰撞箱。末影珍珠的预计传送位置在框的底面中心。原版投掷有随机散布，目标移动也会影响实际落点。这些改动仅在 26.1.2 生效，仍使用上表的 `+26.1.jar`。
+
 ## 构建与测试
 
 在仓库根目录使用 JDK 25 运行以下命令。Windows 下请将 `./gradlew` 换为 `gradlew.bat`。
@@ -34,6 +40,7 @@ Sodium 为可选模组。26.1 和 26.1.1 使用 Sodium 0.8.9，26.1.2 和 26.2 �
 
 ./gradlew :26.1:runClientGameTest -Pmc26_1=26.1 -PgametestScenes=projection,transparency,server_thread_shapes,open_gui_hotkey
 ./gradlew :26.1:runClientGameTest -PgametestScenes=projection,transparency,server_thread_shapes,open_gui_hotkey
+./gradlew :26.1:runClientGameTest -Pmc26_1=26.1.2 -PgametestScenes=trajectory_throwables
 ./gradlew :26.2:runClientGameTest -PgametestScenes=projection,transparency,server_thread_shapes,open_gui_hotkey
 ```
 
