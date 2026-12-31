@@ -7,7 +7,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** 让 EntityCulling 将淡化方块视为不遮挡视线。 */
-@Mixin(targets = "dev.tr7zw.entityculling.Provider", remap = false)
+@Mixin(targets = {
+		"dev.tr7zw.entityculling.Provider",
+		"dev.tr7zw.entityculling.provider.DirectProvider",
+		"dev.tr7zw.entityculling.provider.SimpleCacheProvider"
+}, remap = false)
 public class EntityCullingProviderMixin {
 	@Inject(
 		method = "isOpaqueFullCube(III)Z",

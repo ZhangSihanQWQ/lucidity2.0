@@ -51,6 +51,7 @@
     "features.betterBarrier.SpriteAnimationStateMixin",
     "features.betterBarrier.SpriteContentsMixin",
     "features.betterBarrier.StructureVoidBlockMixin",
+    "features.betterBarrier.TechnicalBlockStateMixin",
     "features.enhancedMalilib.GuiConfigBaseMixin",
     "features.messageToasts.InfoUtilsMixin",
     "features.messageToasts.MessageRendererMixin",

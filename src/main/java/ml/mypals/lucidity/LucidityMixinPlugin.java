@@ -27,7 +27,12 @@ public final class LucidityMixinPlugin implements IMixinConfigPlugin {
         }
         if (targetClassName.startsWith("net.caffeinemc.mods.sodium.")) return loader.isModLoaded("sodium");
         if (targetClassName.startsWith("net.raphimc.immediatelyfast.")) return loader.isModLoaded("immediatelyfast");
-        if (targetClassName.startsWith("dev.tr7zw.entityculling.")) return loader.isModLoaded("entityculling");
+        if (targetClassName.startsWith("dev.tr7zw.entityculling.")) {
+            // Check each provider without loading it before Mixin can transform it.
+            return loader.getModContainer("entityculling")
+                    .flatMap(mod -> mod.findPath(targetClassName.replace('.', '/') + ".class"))
+                    .isPresent();
+        }
         return true;
     }
 

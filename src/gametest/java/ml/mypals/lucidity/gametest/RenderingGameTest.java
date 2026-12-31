@@ -70,6 +70,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.chunk.EmptyLevelChunk;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.FluidState;
@@ -131,6 +132,7 @@ public class RenderingGameTest implements FabricClientGameTest {
 			scene(ctx, "better_structure_void", () -> withoutVignette(ctx, () -> betterStructureVoid(ctx, sp)));
 			scene(ctx, "better_light", () -> withoutVignette(ctx, () -> technicalBlock(ctx, sp, 8400, "light", FeatureToggle.BETTER_LIGHT)));
 			scene(ctx, "better_force", () -> withoutVignette(ctx, () -> betterForce(ctx, sp)));
+			scene(ctx, "technical_face_culling", () -> technicalFaceCulling(ctx));
 			scene(ctx, "barrier_marker_particles", () -> barrierMarkerParticles(ctx, sp));
 			scene(ctx, "arrow_camera", () -> arrowCamera(ctx, sp));
 			scene(ctx, "trajectory", () -> trajectory(ctx, sp));
@@ -2122,6 +2124,48 @@ public class RenderingGameTest implements FabricClientGameTest {
 				areas.append(' ').append(area.first().toShortString()).append(" -> ").append(area.second().toShortString());
 			}
 			LOGGER.info("[command_helper] {}: areas={}{} shapes={}", label, CommandHelperManager.shown().size(), areas, shapes);
+		});
+	}
+
+	private static void technicalFaceCulling(ClientGameTestContext ctx) {
+		ctx.runOnClient(mc -> {
+			BlockState light = Blocks.LIGHT.defaultBlockState();
+			BlockState dim = light.setValue(LightBlock.LEVEL, 3);
+			BlockState glass = Blocks.GLASS.defaultBlockState();
+			BlockState air = Blocks.AIR.defaultBlockState();
+			var blocks = Map.of(FeatureToggle.BETTER_BARRIER, Blocks.BARRIER.defaultBlockState(),
+				FeatureToggle.BETTER_STRUCTURE_VOID, Blocks.STRUCTURE_VOID.defaultBlockState(), FeatureToggle.BETTER_LIGHT, light);
+			var force = FeatureToggle.FORCE_RENDER_TECHNICAL_BLOCKS;
+			var saved = new java.util.EnumMap<FeatureToggle, Boolean>(FeatureToggle.class);
+			saved.put(force, force.getBooleanValue());
+			blocks.keySet().forEach(toggle -> saved.put(toggle, toggle.getBooleanValue()));
+			boolean axiom = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("axiom");
+			try {
+				saved.keySet().forEach(toggle -> setToggle(toggle, false));
+				for (var entry : blocks.entrySet()) {
+					FeatureToggle toggle = entry.getKey();
+					BlockState state = entry.getValue();
+					// Axiom 5.4.2 culls equal light levels independently of Lucidity.
+					boolean original = state.is(Blocks.LIGHT) && axiom;
+					check(state.skipRendering(state, Direction.EAST) == original, toggle + " starts with the original culling rule");
+					setToggle(toggle, true);
+					check(state.skipRendering(state, Direction.EAST), toggle + " culls the shared face");
+					check(!state.skipRendering(air, Direction.EAST), toggle + " keeps the face next to air");
+					check(glass.skipRendering(glass, Direction.EAST) && !glass.skipRendering(air, Direction.EAST),
+						toggle + " preserves vanilla glass culling");
+					setToggle(toggle, false);
+					check(state.skipRendering(state, Direction.EAST) == original, toggle + " restores the original rule when disabled");
+				}
+				check(!light.skipRendering(dim, Direction.EAST), "different light levels keep their face with Lucidity disabled");
+				setToggle(force, true);
+				check(blocks.values().stream().allMatch(state -> state.skipRendering(state, Direction.EAST))
+					&& light.skipRendering(dim, Direction.EAST), "forced rendering culls internal faces of all three technical blocks");
+				setToggle(force, false);
+				check(light.skipRendering(light, Direction.EAST) == axiom && !light.skipRendering(dim, Direction.EAST),
+					"turning force off restores the original light level rule");
+			} finally {
+				saved.forEach(RenderingGameTest::setToggle);
+			}
 		});
 	}
 
